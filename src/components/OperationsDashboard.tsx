@@ -3,8 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { RiskBadge, StageBadge } from "@/components/StatusBadge";
+import { WorkQueue } from "@/components/WorkQueue";
 import type { OrderStage, RiskStatus } from "@/domain/types";
-import type { OrderCountsDto, OrderListResultDto, OrderSummaryDto } from "@/lib/api-types";
+import type {
+  OrderCountsDto,
+  OrderListResultDto,
+  OrderSummaryDto,
+  WorkQueueResultDto,
+} from "@/lib/api-types";
 import {
   buildOrdersQueryString,
   formatDisplayDate,
@@ -48,6 +54,7 @@ export function OperationsDashboard() {
   const [riskFilter, setRiskFilter] = useState<RiskStatus | "ALL">("ALL");
   const [orders, setOrders] = useState<OrderSummaryDto[]>([]);
   const [overallCounts, setOverallCounts] = useState<OrderCountsDto | null>(null);
+  const [workQueue, setWorkQueue] = useState<WorkQueueResultDto | null>(null);
   const [filteredCount, setFilteredCount] = useState<number>(0);
   const [referenceDate, setReferenceDate] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -89,6 +96,7 @@ export function OperationsDashboard() {
 
         setOrders(data.orders);
         setOverallCounts(data.overallCounts);
+        setWorkQueue(data.workQueue ?? null);
         setFilteredCount(data.filteredCount);
         setReferenceDate(data.referenceDate);
       } catch (err: unknown) {
@@ -190,6 +198,11 @@ export function OperationsDashboard() {
           </p>
         ) : null}
       </section>
+
+      <WorkQueue
+        workQueue={workQueue}
+        isLoading={isLoading && workQueue === null}
+      />
 
       <section
         aria-label="Order filters and list"

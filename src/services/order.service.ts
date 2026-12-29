@@ -13,6 +13,8 @@ import { prisma } from "@/lib/prisma";
 import { ServiceError } from "@/lib/api-response";
 import { normalizeReference } from "@/lib/validation";
 import type { TransitionBodyInput } from "@/lib/validation";
+import { buildWorkQueue } from "@/domain/prioritization";
+import type { WorkQueueResult } from "@/domain/prioritization";
 
 const ORDER_SUMMARY_SELECT = {
   id: true,
@@ -98,6 +100,7 @@ export interface OrderListResultDto {
   orders: OrderSummaryDto[];
   overallCounts: OrderCountsDto;
   filteredCount: number;
+  workQueue: WorkQueueResult;
 }
 
 const RISK_SORT_PRIORITY: Record<RiskStatus, number> = {
@@ -235,6 +238,19 @@ export async function listOrders(
     orders: filteredOrders,
     overallCounts,
     filteredCount: filteredOrders.length,
+    workQueue: buildWorkQueue(
+      summaries.map((order) => ({
+        reference: order.reference,
+        service: order.service,
+        receivedOn: order.receivedOn,
+        stage: order.stage,
+        stageSince: order.stageSince,
+        neededBy: order.neededBy,
+        heldFrom: order.heldFrom,
+        holdReason: order.holdReason,
+      })),
+      referenceDate
+    ),
   };
 }
 

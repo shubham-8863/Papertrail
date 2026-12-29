@@ -139,13 +139,51 @@ describe("operations API routes (mocked Prisma)", () => {
     expect(riskData.filteredCount).toBe(4);
     expect(riskData.overallCounts.late).toBe(4);
 
-    const comboRes = await getOrdersRoute(
+       const comboRes = await getOrdersRoute(
       new NextRequest("http://localhost/api/orders?stage=ON_HOLD&risk=LATE")
     );
+
     const comboData = await comboRes.json();
+
     expect(comboData.filteredCount).toBe(1);
     expect(comboData.orders[0].reference).toBe("PT-1009");
     expect(comboData.overallCounts.total).toBe(12);
+
+    const unfilteredRes = await getOrdersRoute(
+      new NextRequest("http://localhost/api/orders")
+    );
+
+    const unfilteredData = await unfilteredRes.json();
+
+    // The work queue must remain independent of dashboard filters.
+    expect(stageData.workQueue).toEqual(unfilteredData.workQueue);
+    expect(riskData.workQueue).toEqual(unfilteredData.workQueue);
+    expect(comboData.workQueue).toEqual(unfilteredData.workQueue);
+
+    expect(
+      comboData.workQueue.recommended.map(
+        (o: { reference: string }) => o.reference
+      )
+    ).toEqual([
+      "PT-1001",
+      "PT-1012",
+      "PT-1010",
+      "PT-1002",
+      "PT-1003",
+      "PT-1007",
+      "PT-1008",
+      "PT-1011",
+      "PT-1006",
+    ]);
+
+    expect(
+      comboData.workQueue.blocked.map(
+        (o: { reference: string }) => o.reference
+      )
+    ).toEqual([
+      "PT-1009",
+      "PT-1004",
+    ]);
   });
 
   it("GET /api/orders rejects invalid filter values with 400", async () => {

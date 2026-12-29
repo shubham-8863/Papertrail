@@ -59,6 +59,29 @@ export interface OrderListResultDto {
   orders: OrderSummaryDto[];
   overallCounts: OrderCountsDto;
   filteredCount: number;
+  workQueue: WorkQueueResultDto;
+}
+
+export interface WorkQueueOrderDto {
+  reference: string;
+  stage: OrderStage;
+  stageSince: string;
+  neededBy: string | null;
+  holdReason: string | null;
+  dueDate: string;
+  effectiveDeadline: string;
+  riskStatus: RiskStatus;
+  explanation: string;
+  suggestedNextAction: string;
+  rank: number;
+  holdReasonMissing: boolean;
+}
+
+export interface WorkQueueResultDto {
+  recommended: WorkQueueOrderDto[];
+  blocked: WorkQueueOrderDto[];
+  actionableRemaining: number;
+  dailyCapacity: number;
 }
 
 export interface CustomerTrackingStepDto {
