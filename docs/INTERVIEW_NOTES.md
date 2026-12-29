@@ -37,14 +37,26 @@ Concise explanations of implemented code and potential live modification scenari
    - On `ok: false`, map `code` to HTTP 400/409/422 without touching the DB.
    - On `ok: true`, open `prisma.$transaction`, execute `order.updateMany({ where: { id, version }, data: { ...orderPatch, stageSince: parseDateOnly(orderPatch.stageSince), version: { increment: 1 } } })`, throw conflict (`409`) if `count !== 1`, and insert `orderHistory.create({ data: { orderId, ...historyEntry } })` (DB fills actual wall-clock `createdAt`).
 
+## API Endpoints and Validation
+
+All routes export `dynamic = "force-dynamic"` and return `Cache-Control: no-store` via [`src/lib/api-response.ts`](../src/lib/api-response.ts).
+
+- `GET /api/orders?stage=&risk=` — Validates query params with `ordersQuerySchema`; computes dynamic SLA fields and `overallCounts` before filtering with AND semantics (`filteredCount` reported separately); deterministic sort: risk severity → `dueDate` → `reference`.
+- `GET /api/orders/[reference]` — Normalizes reference (`trim().toUpperCase()`), returns detail DTO + `history` ordered `createdAt DESC, id DESC`, flags `holdReasonMissing` for legacy `PT-1009`, returns `404` if missing.
+- `POST /api/orders/[reference]/transition` — Strict Zod schema (`expectedVersion` int ≥ 0, `action`, `actorName`, optional `reason`/`targetStage`; rejects unexpected fields like `customerName` or `version`). Uses `applyOrderTransition`, pre-check + in-transaction conditional `updateMany({ where: { id, version } })` + `version: { increment: 1 }`, inserts one `OrderHistory` row in the same `$transaction`, and maps errors to `400` / `404` / `409` / `422` / `500`.
+- `POST /api/track` — POST keeps email out of URLs. Normalizes reference + email, uses a minimal DB `select`, returns identical generic `404` on any mismatch, and returns an explicit 7-key allowlist (never exposing `email`, `id`, `customerName`, `holdReason`, `actorName`, `history`, `version`, or `riskStatus`).
+
+**Privacy & scalability trade-offs:**
+- Reference + email lookup and unauthenticated operations endpoints are demo-level controls, not production auth.
+- In-memory risk filtering is clean and fast for small datasets because risk depends on the dynamic reference date; for large tables, date-range SQL filters per service target would reduce rows fetched.
+- `RELEASE_HOLD` records `reason: null` per `src/domain/transitions.ts`; the original `HOLD` audit entry keeps the reason permanently.
+
 ## Testing Strategy
 
-- Vitest (`vitest.config.ts`) runs `tests/**/*.test.ts` in Node without `DATABASE_URL` or network access:
-  - `tests/dates.test.ts` (9 tests): parsing/formatting, invalid dates, weekend rules, month/year/leap-year boundaries, immutability, UTC midnight edge cases.
-  - `tests/sla.test.ts` (10 tests): all service targets, weekend receipts, due yesterday/today/+1/+2/+3, weekend-crossing at-risk window, `DELIVERED`, `ON_HOLD`, `neededBy` independence.
-  - `tests/transitions.test.ts` (13 tests): all valid advances/holds/releases, explicit `targetStage` checks, backward/skip rejections, blank reasons/actors, invalid `heldFrom`, legacy `null` `holdReason` release, terminal `DELIVERED`, immutability via `Object.freeze`.
-  - `tests/sample-orders.test.ts` (3 tests): all 12 records from `data/orders.json` against `2027-01-11` + aggregate counts + `PT-1009` release.
-- **Verified:** 35/35 passing under both `TZ=UTC` and `TZ=Asia/Kolkata`.
+- Vitest (`vitest.config.ts`) runs 6 test files (51 tests total) without `DATABASE_URL`:
+  - Domain tests (35): `dates.test.ts` (9), `sla.test.ts` (10), `transitions.test.ts` (13), `sample-orders.test.ts` (3).
+  - Mocked backend tests (16): `order-service.test.ts` (12), `tracking.test.ts` (4) — verify route/service validation, error mapping, optimistic conflict handling, privacy allowlist, and atomic `$transaction` wiring using mocked Prisma doubles (**not** real PostgreSQL rollback proof).
+- Read-only live API smoke test confirmed all GET/POST read paths against Neon PostgreSQL without modifying seeded orders.
 
 ## Likely Live Modification Scenarios
 

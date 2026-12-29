@@ -66,3 +66,14 @@ Factual record of AI contributions, candidate verification, and corrections. Do 
   - Ran `npm test` (35/35 passed in both `TZ=UTC` and `TZ=Asia/Kolkata` with `DATABASE_URL` unset), `npm run typecheck`, `npm run lint`, and `npm run build` (all exit `0`).
 - **Candidate verification:** _Pending._
 - **Corrections / adjustments:** During self-review of `tests/sample-orders.test.ts`, replaced a non-null assertion (`pt1009!`) with an explicit missing-order guard before running tests.
+
+### 2026-12-30 — Phase 4: Transactional Backend Services & API Routes
+
+- **Scope requested:** Implement Zod validation, response helpers, transactional `order.service.ts`, privacy-safe `tracking.service.ts`, four dynamic App Router API routes, mocked service/route tests, full checks, read-only live API smoke verification against Neon, docs, and local commits.
+- **AI contributions:**
+  - Created `src/lib/api-response.ts`, `src/lib/validation.ts`, `src/services/order.service.ts`, `src/services/tracking.service.ts`, and routes under `src/app/api/` (`orders`, `orders/[reference]`, `orders/[reference]/transition`, `track`).
+  - Added `tests/order-service.test.ts` (12 mocked tests) and `tests/tracking.test.ts` (4 mocked tests).
+  - Updated `next.config.ts` to alias client-side `process: false` after `next build` hit `EPERM` reading an unrelated parent `C:\Users\shiva\node_modules\process\index.js`.
+  - Verified `npm test` (51/51 passed), `npm run typecheck`, `npm run lint`, `npm run build` (all exit `0`), and read-only live API responses against Neon without modifying any sample orders.
+- **Candidate verification:** _Pending._
+- **Corrections / adjustments:** Fixed TypeScript narrowing for `statusLabel` in `src/services/tracking.service.ts` (`order.stage === "ON_HOLD"` instead of boolean `isOnHold`), and added webpack client `process: false` alias in `next.config.ts` to eliminate intermittent parent `node_modules/process` `EPERM` build errors.
