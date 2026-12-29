@@ -39,6 +39,18 @@ Factual record of AI contributions, candidate verification, and corrections. Do 
     2. `next build` failed offline on `next/font/google` (`Geist`) and inferred parent lockfile `C:\Users\shiva\package-lock.json` → replaced Google Fonts with system font stacks in `src/app/layout.tsx` / `src/app/globals.css` and set `outputFileTracingRoot` in `next.config.ts`.
     3. `next build` crashed with `ERR_REQUIRE_ESM` from `tailwindcss@4.3.5` / `@tailwindcss/node@4.3.5` pulling ESM-only `magic-string@1.5.4` → pinned `tailwindcss` and `@tailwindcss/postcss` to `4.2.0` (which uses dual CJS/ESM `magic-string@^0.30.21`).
   - Verified `prisma validate` (temporary placeholder `DATABASE_URL` only), `prisma generate`, `npm run typecheck`, `npm run lint`, and `npm run build` all exited with code `0`.
-  - Initialized local Git and created commits `da2a629`, `56d7f4c`, and `1a39657`.
-- **Candidate verification:** _Pending._
+  - Initialized local Git and created commits `da2a629`, `56d7f4c`, `1a39657`, and `c72a705`.
+- **Candidate verification:** Candidate provisioned Neon PostgreSQL and configured local `.env`.
 - **Corrections / adjustments:** `tailwindcss` downgraded from initial scaffolded `4.3.5` to `4.2.0` after `next build` caught `ERR_REQUIRE_ESM`.
+
+### 2026-12-30 — Phase 2.6: Database Connection & Foundation Verification
+
+- **Scope requested:** Verify `.env` presence without exposing values, validate Prisma connection, run `npm run setup`, verify all 12 seeded records and date integrity, confirm seed idempotency, verify `.env` is ignored by Git, audit dependencies (`npm audit` and `--omit=dev`), check for committed Prisma migrations, and update docs.
+- **AI contributions:**
+  - Verified `.env` exists with non-empty `DATABASE_URL` (PostgreSQL scheme) and `REFERENCE_DATE`, and confirmed `git check-ignore -v .env` matches `.gitignore:34`.
+  - Ran `npx prisma validate` and `npm run setup` against Neon PostgreSQL (`prisma db push` synced in `4.86s`; seed inserted 12 records).
+  - Reran `npm run db:seed` (`0 inserted, 12 already existed`).
+  - Executed a scratch verification script via Prisma Client confirming 12 orders, 12 unique references, 1 delivered, 2 on hold, 0 `OrderHistory`, normalized `PT-1003` email, distinct `PT-1007`/`PT-1008` IDs, `PT-1009` `holdReason: null`, all `version: 0`, and zero field/date mismatches against `data/orders.json`.
+  - Ran `npm audit` and `npm audit --omit=dev` (without modifying packages) and confirmed `prisma/migrations` does not exist.
+- **Candidate verification:** _Pending._
+- **Corrections / adjustments:** _None._
