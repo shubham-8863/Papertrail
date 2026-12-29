@@ -54,3 +54,15 @@ Factual record of AI contributions, candidate verification, and corrections. Do 
   - Ran `npm audit` and `npm audit --omit=dev` (without modifying packages) and confirmed `prisma/migrations` does not exist.
 - **Candidate verification:** _Pending._
 - **Corrections / adjustments:** _None._
+
+### 2026-12-30 — Phase 3: Core Domain Logic & Automated Tests
+
+- **Scope requested:** Implement pure domain modules (`dates`, `sla`, `transitions`, `types`), write unit and sample-order acceptance tests in `tests/`, verify under `UTC` and `Asia/Kolkata` without `DATABASE_URL`, run `typecheck`/`lint`/`build`, update docs, and commit locally.
+- **AI contributions:**
+  - Created `src/domain/types.ts`, `src/domain/dates.ts`, `src/domain/sla.ts`, and `src/domain/transitions.ts` (strict TypeScript, zero framework/Prisma/env dependencies).
+  - Updated `vitest.config.ts` to include `tests/**/*.test.ts`.
+  - Created `tests/dates.test.ts` (9), `tests/sla.test.ts` (10), `tests/transitions.test.ts` (13), and `tests/sample-orders.test.ts` (3).
+  - Verified all 12 sample orders and aggregate counts against `2027-01-11` (`Total: 12`, `Open: 11`, `Late: 4`, `At risk: 4`, `On track: 3`, `Delivered: 1`, `On hold: 2`) with zero discrepancies.
+  - Ran `npm test` (35/35 passed in both `TZ=UTC` and `TZ=Asia/Kolkata` with `DATABASE_URL` unset), `npm run typecheck`, `npm run lint`, and `npm run build` (all exit `0`).
+- **Candidate verification:** _Pending._
+- **Corrections / adjustments:** During self-review of `tests/sample-orders.test.ts`, replaced a non-null assertion (`pt1009!`) with an explicit missing-order guard before running tests.
