@@ -24,4 +24,21 @@ Factual record of AI contributions, candidate verification, and corrections. Do 
   - Documented 19 pending decisions (`P-001`–`P-019`) in `docs/DECISIONS.md` without resolving them.
   - Updated `docs/PROGRESS.md` (including updated workspace path and submission timeline).
 - **Candidate verification:** _Pending._
-- **Corrections / adjustments:** _None yet._
+- **Corrections / adjustments:** Candidate approved explicit business and technical decisions in Phase 2 (`D-003`–`D-018`).
+
+### 2026-12-29 — Phase 2: Decisions, Scaffolding & Database Foundation
+
+- **Scope requested:** Finalize approved decisions, scaffold Next.js + TS + Tailwind + ESLint + Prisma + Zod + Vitest, define PostgreSQL schema, create idempotent seed script, initialize local Git with incremental commits, run independent checks, and stop before DB connection.
+- **AI contributions:**
+  - Recorded `D-003`–`D-018` in `docs/DECISIONS.md`.
+  - Checked npm versions and engine requirements; selected Next.js `15.5.31`, Prisma `6.19.3`, Zod `3.25.76`, Vitest `3.2.7`, and `tsx@4.23.18`.
+  - Scaffolded Next.js into a temporary sibling directory (`C:\Users\shiva\Projects\papertrail-scaffold`), copied app files into workspace without `.git` or boilerplate `README.md`, and deleted the temp folder.
+  - Wrote `prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/prisma.ts`, `src/lib/config.ts`, `.env.example`, and `vitest.config.ts`; updated `package.json` scripts and `.gitignore`.
+  - Diagnosed and fixed three real build issues:
+    1. `tsc --noEmit` picked up `C:\Users\shiva\node_modules\@types` → added `"typeRoots": ["./node_modules/@types"]` to `tsconfig.json`.
+    2. `next build` failed offline on `next/font/google` (`Geist`) and inferred parent lockfile `C:\Users\shiva\package-lock.json` → replaced Google Fonts with system font stacks in `src/app/layout.tsx` / `src/app/globals.css` and set `outputFileTracingRoot` in `next.config.ts`.
+    3. `next build` crashed with `ERR_REQUIRE_ESM` from `tailwindcss@4.3.5` / `@tailwindcss/node@4.3.5` pulling ESM-only `magic-string@1.5.4` → pinned `tailwindcss` and `@tailwindcss/postcss` to `4.2.0` (which uses dual CJS/ESM `magic-string@^0.30.21`).
+  - Verified `prisma validate` (temporary placeholder `DATABASE_URL` only), `prisma generate`, `npm run typecheck`, `npm run lint`, and `npm run build` all exited with code `0`.
+  - Initialized local Git and created commits `da2a629`, `56d7f4c`, and `1a39657`.
+- **Candidate verification:** _Pending._
+- **Corrections / adjustments:** `tailwindcss` downgraded from initial scaffolded `4.3.5` to `4.2.0` after `next build` caught `ERR_REQUIRE_ESM`.
