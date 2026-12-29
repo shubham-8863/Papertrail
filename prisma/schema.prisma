@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ServiceType {
+  POLICE_CERT
+  APOSTILLE
+  FINGERPRINT
+}
+
+enum OrderStage {
+  RECEIVED
+  DOCS_CHECKED
+  SUBMITTED
+  ISSUED
+  DELIVERED
+  ON_HOLD
+}
+
+enum HistoryAction {
+  ADVANCE
+  HOLD
+  RELEASE_HOLD
+}
+
+model Order {
+  id           String         @id @default(cuid())
+  reference    String         @unique
+  customerName String
+  email        String
+  service      ServiceType
+  receivedOn   DateTime       @db.Date
+  stage        OrderStage
+  stageSince   DateTime       @db.Date
+  neededBy     DateTime?      @db.Date
+  heldFrom     OrderStage?
+  holdReason   String?
+  version      Int            @default(0)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  history      OrderHistory[]
+}
+
+model OrderHistory {
+  id        String        @id @default(cuid())
+  orderId   String
+  order     Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  action    HistoryAction
+  fromStage OrderStage
+  toStage   OrderStage
+  actorName String
+  reason    String?
+  createdAt DateTime      @default(now())
+
+  @@index([orderId, createdAt])
+}
