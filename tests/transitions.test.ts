@@ -169,7 +169,7 @@ describe("stage transitions", () => {
           fromStage: "ON_HOLD",
           toStage: heldFrom,
           actorName: "Raj",
-          reason: null,
+          reason: "Missing document",
         },
       });
     }
@@ -229,6 +229,59 @@ describe("stage transitions", () => {
     }
   });
 
+  it("trims previous hold reason into release history and converts blank reason to null", () => {
+    const paddedHoldOrder = {
+      stage: "ON_HOLD" as const,
+      stageSince: "2027-01-06",
+      heldFrom: "SUBMITTED" as const,
+      holdReason: "  Awaiting apostille stamp  ",
+    };
+
+    const paddedResult = applyOrderTransition(
+      paddedHoldOrder,
+      { action: "RELEASE_HOLD", actorName: "Raj" },
+      REF_DATE
+    );
+    expect(paddedResult).toEqual({
+      ok: true,
+      orderPatch: {
+        stage: "SUBMITTED",
+        stageSince: REF_DATE,
+        heldFrom: null,
+        holdReason: null,
+      },
+      historyEntry: {
+        action: "RELEASE_HOLD",
+        fromStage: "ON_HOLD",
+        toStage: "SUBMITTED",
+        actorName: "Raj",
+        reason: "Awaiting apostille stamp",
+      },
+    });
+
+    const blankHoldOrder = {
+      ...paddedHoldOrder,
+      holdReason: "   \t  ",
+    };
+    const blankResult = applyOrderTransition(
+      blankHoldOrder,
+      { action: "RELEASE_HOLD", actorName: "Raj" },
+      REF_DATE
+    );
+    expect(blankResult).toMatchObject({
+      ok: true,
+      orderPatch: {
+        stage: "SUBMITTED",
+        heldFrom: null,
+        holdReason: null,
+      },
+      historyEntry: {
+        action: "RELEASE_HOLD",
+        reason: null,
+      },
+    });
+  });
+
   it("rejects blank or whitespace-only actor names for all actions", () => {
     const activeOrder = {
       stage: "RECEIVED" as const,
@@ -257,6 +310,54 @@ describe("stage transitions", () => {
       expect(
         applyOrderTransition(heldOrder, { action: "RELEASE_HOLD", actorName }, REF_DATE)
       ).toMatchObject({ ok: false, code: "INVALID_ACTOR" });
+    }
+  });
+
+  it("rejects Unicode control and format characters in actor names while allowing international names", () => {
+    const activeOrder = {
+      stage: "RECEIVED" as const,
+      stageSince: "2027-01-07",
+      heldFrom: null,
+      holdReason: null,
+    };
+
+    const disallowedNames = [
+      "Asha\u0000Menon", // NUL
+      "Asha\nMenon", // newline
+      "Asha\rMenon", // carriage return
+      "Asha\tMenon", // tab
+      "Asha\u200BMenon", // zero-width space
+      "Asha\u200DMenon", // zero-width joiner
+      "\uFEFFAsha", // BOM / format char
+      "Asha\u202EMenon", // RTL override
+      "\u2066Asha\u2069", // bidi isolate
+    ];
+
+    for (const actorName of disallowedNames) {
+      expect(
+        applyOrderTransition(activeOrder, { action: "ADVANCE", actorName }, REF_DATE)
+      ).toMatchObject({ ok: false, code: "INVALID_ACTOR" });
+    }
+
+    const validInternationalNames = [
+      "José García",
+      "Søren Kierkegaard",
+      "Mary O'Connor-Smith",
+      "Anne-Marie D’Angelo",
+      "प्रिया नायर",
+      "田中 芽衣",
+    ];
+
+    for (const actorName of validInternationalNames) {
+      const result = applyOrderTransition(
+        activeOrder,
+        { action: "ADVANCE", actorName: `  ${actorName}  ` },
+        REF_DATE
+      );
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.historyEntry.actorName).toBe(actorName);
+      }
     }
   });
 

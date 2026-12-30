@@ -101,6 +101,6 @@ export interface CustomerTrackingDto {
     isOnHold: boolean;
     steps: CustomerTrackingStepDto[];
   };
-  estimatedTargetDate: string;
+  estimatedTargetDate: string | null;
   targetDateNote: string;
 }

@@ -106,6 +106,8 @@ function reject(code: TransitionErrorCode, message: string): TransitionResult {
   return { ok: false, code, message };
 }
 
+const CONTROL_OR_FORMAT_CHAR_PATTERN = /[\p{Cc}\p{Cf}]/u;
+
 /**
  * Validates and computes the result of a stage or hold transition without
  * mutating the input order object.
@@ -116,7 +118,16 @@ export function applyOrderTransition(
   referenceDate: DateOnlyInput
 ): TransitionResult {
   const today = normalizeDateOnly(referenceDate);
-  const actorName = typeof request.actorName === "string" ? request.actorName.trim() : "";
+  const rawActorName = typeof request.actorName === "string" ? request.actorName : "";
+
+  if (CONTROL_OR_FORMAT_CHAR_PATTERN.test(rawActorName)) {
+    return reject(
+      "INVALID_ACTOR",
+      "Actor name contains invalid control or formatting characters."
+    );
+  }
+
+  const actorName = rawActorName.trim();
 
   if (!actorName) {
     return reject("INVALID_ACTOR", "An actor name is required for every order change.");
@@ -210,6 +221,9 @@ export function applyOrderTransition(
       }
 
       // Permits legacy held orders with null holdReason (e.g., PT-1009).
+      const previousReason =
+        typeof order.holdReason === "string" ? order.holdReason.trim() : "";
+
       return {
         ok: true,
         orderPatch: {
@@ -223,7 +237,7 @@ export function applyOrderTransition(
           fromStage: "ON_HOLD",
           toStage: order.heldFrom,
           actorName,
-          reason: null,
+          reason: previousReason.length > 0 ? previousReason : null,
         },
       };
     }

@@ -60,6 +60,8 @@ export const ordersQuerySchema = z
   })
   .strict();
 
+const CONTROL_OR_FORMAT_CHAR_PATTERN = /[\p{Cc}\p{Cf}]/u;
+
 export const transitionBodySchema = z
   .object({
     action: z.enum(HISTORY_ACTION_VALUES),
@@ -67,8 +69,21 @@ export const transitionBodySchema = z
       .number()
       .int("expectedVersion must be an integer.")
       .min(0, "expectedVersion must be a non-negative integer."),
-    actorName: z.string().max(100, "Actor name must be 100 characters or fewer."),
-    reason: z.string().max(500, "Hold reason must be 500 characters or fewer.").optional(),
+    actorName: z
+      .string()
+      .max(100, "Actor name must be 100 characters or fewer.")
+      .refine(
+        (value) => !CONTROL_OR_FORMAT_CHAR_PATTERN.test(value),
+        "Actor name contains invalid control or formatting characters."
+      ),
+    reason: z
+      .string()
+      .max(500, "Hold reason must be 500 characters or fewer.")
+      .refine(
+        (value) => !value.includes("\u0000"),
+        "Hold reason contains invalid null characters."
+      )
+      .optional(),
     targetStage: z.enum(ORDER_STAGE_VALUES).optional(),
   })
   .strict();

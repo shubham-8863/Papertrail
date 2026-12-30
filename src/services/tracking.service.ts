@@ -1,6 +1,8 @@
+import { normalizeDateOnly } from "@/domain/dates";
 import { calculateDueDate } from "@/domain/sla";
 import { NORMAL_STAGE_SEQUENCE } from "@/domain/transitions";
 import type { NormalOrderStage, OrderStage, ServiceType } from "@/domain/types";
+import { getReferenceDate } from "@/lib/config";
 import { prisma } from "@/lib/prisma";
 import { ServiceError } from "@/lib/api-response";
 import { normalizeEmail, normalizeReference } from "@/lib/validation";
@@ -26,7 +28,7 @@ const STAGE_DESCRIPTIONS: Record<OrderStage, string> = {
   ISSUED: "Your document has been issued and is being prepared for delivery.",
   DELIVERED: "Your document has been delivered.",
   ON_HOLD:
-    "Your order is temporarily paused. Our team will contact you directly if we need anything else.",
+    "Your order is currently on hold. Our team will contact you directly if any information is needed.",
 };
 
 export interface CustomerTrackingStepDto {
@@ -46,7 +48,7 @@ export interface CustomerTrackingDto {
     isOnHold: boolean;
     steps: CustomerTrackingStepDto[];
   };
-  estimatedTargetDate: string;
+  estimatedTargetDate: string | null;
   targetDateNote: string;
 }
 
@@ -63,10 +65,12 @@ function resolveProgressIndex(stage: OrderStage, heldFrom: OrderStage | null): n
  */
 export async function trackOrder(
   rawReference: string,
-  rawEmail: string
+  rawEmail: string,
+  referenceDate: string = getReferenceDate()
 ): Promise<CustomerTrackingDto> {
   const reference = normalizeReference(rawReference);
   const email = normalizeEmail(rawEmail);
+  const today = normalizeDateOnly(referenceDate);
 
   const order = await prisma.order.findFirst({
     where: {
@@ -91,11 +95,22 @@ export async function trackOrder(
   }
 
   const isOnHold = order.stage === "ON_HOLD";
+  const isDelivered = order.stage === "DELIVERED";
+  const dueDate = calculateDueDate(order.receivedOn, order.service);
+  const isPastTarget = !isDelivered && dueDate < today;
+
+  const estimatedTargetDate = isDelivered || isPastTarget ? null : dueDate;
+  const targetDateNote = isDelivered
+    ? "This order has been delivered."
+    : isPastTarget
+      ? "The original estimated service target date has passed. Our team is continuing to work on your order."
+      : "Estimated service target date based on Monday–Friday working days. This is an estimate, not a guaranteed delivery date.";
+
   const currentIndex = resolveProgressIndex(order.stage, order.heldFrom);
   const steps: CustomerTrackingStepDto[] = NORMAL_STAGE_SEQUENCE.map((step, index) => ({
     label: STAGE_STEP_LABELS[step],
-    completed: index < currentIndex || order.stage === "DELIVERED",
-    current: index === currentIndex && order.stage !== "DELIVERED",
+    completed: index < currentIndex || isDelivered,
+    current: index === currentIndex && !isDelivered,
   }));
 
   return {
@@ -103,7 +118,7 @@ export async function trackOrder(
     serviceLabel: SERVICE_LABELS[order.service],
     statusLabel:
       order.stage === "ON_HOLD"
-        ? "Paused — action needed"
+        ? "On hold"
         : STAGE_STEP_LABELS[order.stage],
     statusDescription: STAGE_DESCRIPTIONS[order.stage],
     progress: {
@@ -112,8 +127,7 @@ export async function trackOrder(
       isOnHold,
       steps,
     },
-    estimatedTargetDate: calculateDueDate(order.receivedOn, order.service),
-    targetDateNote:
-      "Estimated service target date based on Monday–Friday working days. This is an estimate, not a guaranteed delivery date.",
+    estimatedTargetDate,
+    targetDateNote,
   };
 }

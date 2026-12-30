@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseDateOnly } from "@/domain/dates";
 import type { OrderStage, ServiceType } from "@/domain/types";
 
@@ -86,10 +86,15 @@ describe("operations API routes (mocked Prisma)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("REFERENCE_DATE", "2027-01-11");
     mockPrisma.$transaction.mockImplementation(
       async (callback: (client: typeof mockPrisma.tx) => Promise<unknown>) =>
         callback(mockPrisma.tx)
     );
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("GET /api/orders returns unfiltered list with overall counts and no-store header", async () => {
@@ -368,11 +373,112 @@ describe("operations API routes (mocked Prisma)", () => {
       { params: Promise.resolve({ reference: "PT-1009" }) }
     );
     expect(releaseRes.status).toBe(200);
+    expect(mockPrisma.tx.orderHistory.create).toHaveBeenCalledWith({
+      data: {
+        orderId: pt1009.id,
+        action: "RELEASE_HOLD",
+        fromStage: "ON_HOLD",
+        toStage: "DOCS_CHECKED",
+        actorName: "Raj",
+        reason: null,
+      },
+    });
     const releaseData = await releaseRes.json();
     expect(releaseData.stage).toBe("DOCS_CHECKED");
     expect(releaseData.heldFrom).toBeNull();
     expect(releaseData.holdReason).toBeNull();
     expect(releaseData.holdReasonMissing).toBe(false);
+  });
+
+  it("POST transition preserves previous trimmed hold reason in RELEASE_HOLD history while clearing active hold", async () => {
+    const pt1004 = dbRows.find((r) => r.reference === "PT-1004");
+    if (!pt1004) throw new Error("Missing PT-1004 fixture");
+
+    mockPrisma.order.findUnique.mockResolvedValue({
+      ...pt1004,
+      holdReason: "  Passport scan unreadable  ",
+    });
+    mockPrisma.tx.order.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.tx.orderHistory.create.mockResolvedValue({ id: "h_rel_reason" });
+    mockPrisma.tx.order.findUniqueOrThrow.mockResolvedValue({
+      ...pt1004,
+      stage: "RECEIVED",
+      stageSince: parseDateOnly("2027-01-11"),
+      heldFrom: null,
+      holdReason: null,
+      version: 1,
+    });
+
+    const res = await postTransitionRoute(
+      makeTransitionRequest({
+        action: "RELEASE_HOLD",
+        expectedVersion: 0,
+        actorName: "José García",
+      }),
+      { params: Promise.resolve({ reference: "PT-1004" }) }
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockPrisma.tx.order.updateMany).toHaveBeenCalledWith({
+      where: { id: pt1004.id, version: 0 },
+      data: {
+        stage: "RECEIVED",
+        stageSince: parseDateOnly("2027-01-11"),
+        heldFrom: null,
+        holdReason: null,
+        version: { increment: 1 },
+      },
+    });
+    expect(mockPrisma.tx.orderHistory.create).toHaveBeenCalledWith({
+      data: {
+        orderId: pt1004.id,
+        action: "RELEASE_HOLD",
+        fromStage: "ON_HOLD",
+        toStage: "RECEIVED",
+        actorName: "José García",
+        reason: "Passport scan unreadable",
+      },
+    });
+
+    const data = await res.json();
+    expect(data.holdReason).toBeNull();
+    expect(data.heldFrom).toBeNull();
+    expect(data.stage).toBe("RECEIVED");
+  });
+
+  it("POST transition rejects control/format characters in actorName and NUL in reason with 400", async () => {
+    const badActors = [
+      "Asha\u0000Menon",
+      "Asha\nMenon",
+      "Asha\u200BMenon",
+      "Asha\u202EMenon",
+    ];
+
+    for (const actorName of badActors) {
+      const res = await postTransitionRoute(
+        makeTransitionRequest({
+          action: "ADVANCE",
+          expectedVersion: 0,
+          actorName,
+        }),
+        { params: Promise.resolve({ reference: "PT-1001" }) }
+      );
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe("INVALID_INPUT");
+    }
+
+    const nulReasonRes = await postTransitionRoute(
+      makeTransitionRequest({
+        action: "HOLD",
+        expectedVersion: 0,
+        actorName: "Ops Lead",
+        reason: "Bad\u0000note",
+      }),
+      { params: Promise.resolve({ reference: "PT-1001" }) }
+    );
+    expect(nulReasonRes.status).toBe(400);
+    expect((await nulReasonRes.json()).error.code).toBe("INVALID_INPUT");
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 
   it("POST transition returns 400 for malformed JSON, missing expectedVersion, and unexpected fields", async () => {

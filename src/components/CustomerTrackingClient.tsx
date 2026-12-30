@@ -142,7 +142,7 @@ export function CustomerTrackingClient() {
             {isLoading ? "Checking status…" : "Track order"}
           </button>
           <p className="text-xs text-slate-500">
-            Your email is sent securely in the request body and never placed in the URL.
+            Your email address is not included in the page URL.
           </p>
         </div>
 
@@ -175,7 +175,7 @@ export function CustomerTrackingClient() {
 
             {tracking.progress.isOnHold ? (
               <span className="inline-flex self-start rounded border border-dashed border-amber-500 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950">
-                Temporarily paused
+                On hold
               </span>
             ) : isDelivered ? (
               <span className="inline-flex self-start rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
@@ -235,7 +235,7 @@ export function CustomerTrackingClient() {
                       }
                     >
                       {step.label}
-                      {isPausedCurrent ? " (paused here)" : ""}
+                      {isPausedCurrent ? " (on hold)" : ""}
                       {step.current && !tracking.progress.isOnHold ? " (current)" : ""}
                     </span>
                   </li>
@@ -245,13 +245,26 @@ export function CustomerTrackingClient() {
           </div>
 
           <div className="border-t border-slate-200 pt-4">
-            <p className="text-xs font-medium text-slate-500">
-              Estimated service target date
-            </p>
-            <p className="mt-0.5 text-base font-semibold tabular-nums text-slate-900">
-              {formatDisplayDate(tracking.estimatedTargetDate)}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">{tracking.targetDateNote}</p>
+            {tracking.estimatedTargetDate !== null ? (
+              <>
+                <p className="text-xs font-medium text-slate-500">
+                  Estimated service target date
+                </p>
+                <p className="mt-0.5 text-base font-semibold tabular-nums text-slate-900">
+                  {formatDisplayDate(tracking.estimatedTargetDate)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">{tracking.targetDateNote}</p>
+              </>
+            ) : (
+              <>
+                <p className="text-xs font-medium text-slate-500">
+                  {isDelivered ? "Completion status" : "Estimated service target date"}
+                </p>
+                <p className="mt-0.5 text-sm font-medium text-slate-900">
+                  {tracking.targetDateNote}
+                </p>
+              </>
+            )}
           </div>
         </section>
       ) : null}

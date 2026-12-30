@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseDateOnly } from "@/domain/dates";
 
 // Mocked Prisma tests for customer tracking allowlist and privacy guarantees.
@@ -25,6 +25,11 @@ function makeTrackRequest(body: unknown): Request {
 describe("POST /api/track (mocked Prisma)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("REFERENCE_DATE", "2027-01-11");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("returns customer-safe allowlist for normalized mixed-case reference and email", async () => {
@@ -106,7 +111,9 @@ describe("POST /api/track (mocked Prisma)", () => {
     const data = await res.json();
     const rawJson = JSON.stringify(data);
 
-    expect(data.statusLabel).toBe("Paused — action needed");
+    expect(data.statusLabel).toBe("On hold");
+    expect(data.statusLabel).not.toMatch(/action needed/i);
+    expect(data.statusDescription).not.toMatch(/must|paused|clock|stop/i);
     expect(data.progress.isOnHold).toBe(true);
     expect(rawJson).not.toContain("Passport scan unreadable");
     expect(rawJson).not.toContain("lucas.pereira@example.com");
@@ -116,6 +123,134 @@ describe("POST /api/track (mocked Prisma)", () => {
     expect(rawJson).not.toContain("history");
     expect(rawJson).not.toContain("version");
     expect(rawJson).not.toContain("holdReason");
+  });
+
+  it("preserves same-day target date when due date equals reference date", async () => {
+    mockPrisma.order.findFirst.mockResolvedValue({
+      reference: "PT-1002",
+      service: "APOSTILLE",
+      stage: "DOCS_CHECKED",
+      receivedOn: parseDateOnly("2026-12-31"),
+      heldFrom: null,
+    });
+
+    const res = await postTrackRoute(
+      makeTrackRequest({
+        reference: "PT-1002",
+        email: "daniel.okoro@example.com",
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.estimatedTargetDate).toBe("2027-01-11");
+    expect(data.targetDateNote).toMatch(/estimate/i);
+  });
+
+  it("returns null estimatedTargetDate with explanation for overdue open orders", async () => {
+    mockPrisma.order.findFirst.mockResolvedValue({
+      reference: "PT-1001",
+      service: "POLICE_CERT",
+      stage: "SUBMITTED",
+      receivedOn: parseDateOnly("2026-12-24"), // due 2027-01-07 < 2027-01-11
+      heldFrom: null,
+    });
+
+    const res = await postTrackRoute(
+      makeTrackRequest({
+        reference: "PT-1001",
+        email: "asha.menon@example.com",
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.estimatedTargetDate).toBeNull();
+    expect(data.targetDateNote).toMatch(/passed/i);
+    expect(data.statusLabel).toBe("Submitted to authority");
+  });
+
+  it("returns null estimatedTargetDate for overdue ON_HOLD orders without implying SLA paused", async () => {
+    mockPrisma.order.findFirst.mockResolvedValue({
+      reference: "PT-1009",
+      service: "POLICE_CERT",
+      stage: "ON_HOLD",
+      receivedOn: parseDateOnly("2026-12-23"), // due 2027-01-06 < 2027-01-11
+      heldFrom: "DOCS_CHECKED",
+    });
+
+    const res = await postTrackRoute(
+      makeTrackRequest({
+        reference: "PT-1009",
+        email: "owen.clarke@example.com",
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.statusLabel).toBe("On hold");
+    expect(data.estimatedTargetDate).toBeNull();
+    expect(data.targetDateNote).toMatch(/passed/i);
+    expect(data.statusDescription).not.toMatch(/clock|stop|pause/i);
+  });
+
+  it("returns null estimatedTargetDate for delivered orders (both past and future target)", async () => {
+    const deliveredOrders = [
+      {
+        reference: "PT-1005",
+        service: "APOSTILLE",
+        stage: "DELIVERED",
+        receivedOn: parseDateOnly("2026-12-21"), // due 2026-12-30
+        heldFrom: null,
+      },
+      {
+        reference: "PT-1099",
+        service: "POLICE_CERT",
+        stage: "DELIVERED",
+        receivedOn: parseDateOnly("2027-01-11"), // due 2027-01-25 (future)
+        heldFrom: null,
+      },
+    ];
+
+    for (const order of deliveredOrders) {
+      mockPrisma.order.findFirst.mockResolvedValue(order);
+
+      const res = await postTrackRoute(
+        makeTrackRequest({
+          reference: order.reference,
+          email: "customer@example.com",
+        })
+      );
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.estimatedTargetDate).toBeNull();
+      expect(data.targetDateNote).toMatch(/delivered/i);
+      expect(data.progress.steps.every((s: { completed: boolean }) => s.completed)).toBe(true);
+    }
+  });
+
+  it("uses configured REFERENCE_DATE rather than wall-clock time", async () => {
+    vi.stubEnv("REFERENCE_DATE", "2027-01-13");
+    mockPrisma.order.findFirst.mockResolvedValue({
+      reference: "PT-1003",
+      service: "FINGERPRINT",
+      stage: "RECEIVED",
+      receivedOn: parseDateOnly("2027-01-07"), // due 2027-01-12 < 2027-01-13
+      heldFrom: null,
+    });
+
+    const res = await postTrackRoute(
+      makeTrackRequest({
+        reference: "PT-1003",
+        email: "mei.tanaka@example.com",
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.estimatedTargetDate).toBeNull();
+    expect(data.targetDateNote).toMatch(/passed/i);
   });
 
   it("returns identical generic 404 responses for wrong email and unknown reference", async () => {
