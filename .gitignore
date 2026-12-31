@@ -44,3 +44,6 @@ next-env.d.ts
 
 # Internal development documentation
 /docs/
+
+# Internal AI agent instructions
+/AGENTS.md
